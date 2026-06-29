@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DIP Diet AI Assistant</title>
+  <!-- Groq API key is configured in JS — no frontend input required -->
+
+  <style>
+    /* ─── Reset & Base ──────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0F172A;
+      --surface:   #1E293B;
+      --surface2:  #263044;
+      --border:    #334155;
+      --primary:   #10B981;
+      --primary-d: #059669;
+      --lime:      #84CC16;
+      --text:      #F1F5F9;
+      --muted:     #94A3B8;
+      --user-bg:   #10B981;
+      --ai-bg:     #1E293B;
+      --radius:    14px;
+      --sidebar-w: 280px;
+    }
+
+    html, body { height: 100%; }
+
+    body {
+      font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* ─── Scrollbar ─────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* ─── Sidebar ───────────────────────────────────────────── */
+    #sidebar {
+      width: var(--sidebar-w);
+      min-width: var(--sidebar-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 20px 16px;
+      gap: 12px;
+      transition: transform 0.3s ease;
+      z-index: 100;
+    }
+
+    /* Logo */
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .logo-icon {
+      width: 38px; height: 38px;
+      background: linear-gradient(135deg, var(--primary), var(--lime));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+    .logo-text { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
+    .logo-sub  { font-size: 11px; color: var(--muted); }
+
+    /* API Key section */
+
+    /* Sidebar model badge */
+    .model-badge {
+      background: rgba(16,185,129,0.12);
+      border: 1px solid rgba(16,185,129,0.3);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12px;
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .model-badge span { color: var(--muted); font-size: 11px; }
+
+    /* Buttons */
+    .btn {
+      width: 100%;
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      transition: opacity 0.2s, transform 0.1s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+    .btn:active { transform: scale(0.97); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary), var(--primary-d));
+      color: #fff;
+    }
+    .btn-primary:hover { opacity: 0.9; }
+
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn-outline:hover { background: var(--surface2); }
+
+    .btn-danger {
+      background: transparent;
+      border: 1px solid #EF4444;
+      color: #EF4444;
+    }
+    .btn-danger:hover { background: rgba(239,68,68,0.08); }
+
+    /* Spacer pushes danger button to bottom */
+    .sidebar-spacer { flex: 1; }
+
+    /* ─── Mobile overlay toggle ─────────────────────────────── */
+    #menu-toggle {
+      display: none;
+      position: fixed;
+      top: 14px; left: 14px;
+      z-index: 200;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      width: 38px; height: 38px;
+      font-size: 18px;
+      cursor: pointer;
+      align-items: center; justify-content: center;
+    }
+    #overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 99;
+    }
+
+    /* ─── Main Chat Area ────────────────────────────────────── */
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Top bar */
+    #topbar {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    #topbar .topbar-title {
+      font-weight: 700;
+      font-size: 16px;
+      flex: 1;
+    }
+    .badge {
+      background: linear-gradient(135deg, var(--primary), var(--lime));
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 20px;
+      letter-spacing: 0.5px;
+    }
+
+    /* Chat messages area */
+    #chat-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Welcome screen */
+    #welcome {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      flex: 1;
+      text-align: center;
+      padding: 40px 20px;
+      animation: fadeUp 0.5s ease;
+    }
+    .welcome-icon {
+      width: 72px; height: 72px;
+      background: linear-gradient(135deg, var(--primary), var(--lime));
+      border-radius: 20px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 36px;
+      box-shadow: 0 0 32px rgba(16,185,129,0.35);
+    }
+    #welcome h1 { font-size: 22px; font-weight: 700; }
+    #welcome p  { color: var(--muted); max-width: 420px; font-size: 14px; }
+
+    /* Prompt cards */
+    .prompt-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      width: 100%;
+      max-width: 680px;
+    }
+    .prompt-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--text);
+      text-align: left;
+      transition: border-color 0.2s, background 0.2s;
+      line-height: 1.4;
+    }
+    .prompt-card:hover {
+      border-color: var(--primary);
+      background: var(--surface2);
+    }
+    .prompt-card .card-icon { font-size: 18px; margin-bottom: 6px; display: block; }
+
+    /* ─── Message Bubbles ───────────────────────────────────── */
+    .msg-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      animation: fadeUp 0.3s ease;
+    }
+    .msg-row.user { flex-direction: row-reverse; }
+
+    .avatar {
+      width: 34px; height: 34px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    .avatar.ai   { background: linear-gradient(135deg, var(--primary), var(--lime)); }
+    .avatar.user { background: var(--surface2); border: 1px solid var(--border); }
+
+    .bubble {
+      max-width: min(620px, 80%);
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      font-size: 14px;
+      line-height: 1.65;
+      position: relative;
+    }
+    .bubble.ai {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top-left-radius: 4px;
+    }
+    .bubble.user {
+      background: var(--primary);
+      color: #fff;
+      border-top-right-radius: 4px;
+    }
+
+    .bubble .ts {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 6px;
+      text-align: right;
+    }
+    .bubble.user .ts { color: rgba(255,255,255,0.65); }
+
+    /* Copy button on AI bubble */
+    .copy-btn {
+      position: absolute;
+      top: 8px; right: 8px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+      padding: 3px 7px;
+      font-size: 11px;
+      cursor: pointer;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .bubble.ai:hover .copy-btn { opacity: 1; }
+    .copy-btn:hover { color: var(--text); }
+
+    /* Markdown inside bubbles */
+    .bubble strong { font-weight: 700; }
+    .bubble em     { font-style: italic; }
+    .bubble h1, .bubble h2, .bubble h3 {
+      margin: 10px 0 4px;
+      line-height: 1.3;
+    }
+    .bubble h1 { font-size: 17px; }
+    .bubble h2 { font-size: 15px; color: var(--primary); }
+    .bubble h3 { font-size: 14px; color: var(--lime); }
+    .bubble ul, .bubble ol {
+      padding-left: 18px;
+      margin: 6px 0;
+    }
+    .bubble li { margin-bottom: 3px; }
+    .bubble code {
+      background: rgba(0,0,0,0.3);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-family: monospace;
+      font-size: 13px;
+    }
+    .bubble pre {
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      overflow-x: auto;
+      margin: 8px 0;
+    }
+    .bubble pre code {
+      background: none;
+      padding: 0;
+      font-size: 13px;
+    }
+    .bubble hr {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 10px 0;
+    }
+    /* Emoji section headers */
+    .bubble p { margin: 4px 0; }
+
+    /* ─── Typing indicator ──────────────────────────────────── */
+    #typing-row { display: none; }
+    .typing-dots {
+      display: flex; gap: 5px;
+      align-items: center;
+      padding: 14px 16px;
+    }
+    .typing-dots span {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--primary);
+      animation: bounce 1.2s infinite;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes bounce {
+      0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+      30%            { transform: translateY(-6px); opacity: 1; }
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ─── Input area ────────────────────────────────────────── */
+    #input-area {
+      padding: 16px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+
+    .input-wrapper {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      transition: border-color 0.2s;
+    }
+    .input-wrapper:focus-within { border-color: var(--primary); }
+
+    #user-input {
+      flex: 1;
+      background: none;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+      resize: none;
+      max-height: 160px;
+      min-height: 24px;
+      line-height: 1.5;
+    }
+    #user-input::placeholder { color: var(--muted); }
+
+    #send-btn {
+      width: 36px; height: 36px;
+      border-radius: 9px;
+      border: none;
+      background: var(--primary);
+      color: #fff;
+      font-size: 16px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.2s, transform 0.1s;
+      flex-shrink: 0;
+    }
+    #send-btn:hover   { background: var(--primary-d); }
+    #send-btn:active  { transform: scale(0.94); }
+    #send-btn:disabled { background: var(--border); cursor: not-allowed; }
+
+    .input-hint {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 8px;
+    }
+
+    /* ─── Toast ─────────────────────────────────────────────── */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 13px;
+      opacity: 0;
+      transition: opacity 0.3s, transform 0.3s;
+      pointer-events: none;
+      z-index: 999;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ─── Responsive ─────────────────────────────────────────── */
+    @media (max-width: 680px) {
+      #menu-toggle { display: flex; }
+      #sidebar {
+        position: fixed;
+        top: 0; left: 0;
+        height: 100%;
+        transform: translateX(-100%);
+      }
+      #sidebar.open { transform: translateX(0); }
+      #overlay.open { display: block; }
+
+      #topbar { padding-left: 60px; }
+      #chat-area { padding: 16px 12px; }
+      #input-area { padding: 12px; }
+      .prompt-grid { grid-template-columns: 1fr 1fr; }
+      .bubble { max-width: 90%; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ─── Mobile hamburger ──────────────────────────────────── -->
+<button id="menu-toggle" aria-label="Open menu">☰</button>
+<div id="overlay"></div>
+
+<!-- ─── Sidebar ──────────────────────────────────────────── -->
+<aside id="sidebar">
+
+  <!-- Logo -->
+  <div class="logo">
+    <div class="logo-icon">🥗</div>
+    <div>
+      <div class="logo-text">DIP Diet AI</div>
+      <div class="logo-sub">Personalized Nutrition</div>
+    </div>
+  </div>
+
+  <!-- Model info badge (no user key input needed) -->
+  <div class="model-badge">
+    ⚡ <strong>Groq</strong>&nbsp;·&nbsp;<span>llama-3.3-70b-versatile</span>
+  </div>
+
+  <!-- New chat -->
+  <button class="btn btn-outline" id="new-chat-btn">✨ New Chat</button>
+
+  <div class="sidebar-spacer"></div>
+
+  <!-- Clear chat -->
+  <button class="btn btn-danger" id="clear-btn">🗑 Clear Chat</button>
+
+</aside>
+
+<!-- ─── Main ──────────────────────────────────────────────── -->
+<div id="main">
+
+  <!-- Top bar -->
+  <div id="topbar">
+    <div class="topbar-title">🥗 DIP Diet Assistant</div>
+    <span class="badge">AI Powered</span>
+  </div>
+
+  <!-- Chat messages -->
+  <div id="chat-area">
+
+    <!-- Welcome screen (hidden once chat starts) -->
+    <div id="welcome">
+      <div class="welcome-icon">🥗</div>
+      <h1>Welcome to DIP Diet AI</h1>
+      <p>Your personalized nutrition coach. Ask anything about diet, meal plans, calorie needs, or healthy eating — or pick a suggestion below.</p>
+
+      <!-- Prompt cards -->
+      <div class="prompt-grid">
+        <div class="prompt-card" data-prompt="Create my personalized DIP diet plan">
+          <span class="card-icon">🧬</span>Create my personalized DIP diet plan
+        </div>
+        <div class="prompt-card" data-prompt="Suggest a weight loss meal plan">
+          <span class="card-icon">📉</span>Suggest a weight loss meal plan
+        </div>
+        <div class="prompt-card" data-prompt="Suggest a weight gain meal plan">
+          <span class="card-icon">📈</span>Suggest a weight gain meal plan
+        </div>
+        <div class="prompt-card" data-prompt="What foods are allowed in the DIP Diet?">
+          <span class="card-icon">✅</span>Foods allowed in DIP Diet
+        </div>
+        <div class="prompt-card" data-prompt="Generate a 7-day weekly meal schedule">
+          <span class="card-icon">📅</span>Weekly meal schedule (7 days)
+        </div>
+        <div class="prompt-card" data-prompt="Give me healthy breakfast ideas for weight loss">
+          <span class="card-icon">🍳</span>Healthy breakfast ideas
+        </div>
+        <div class="prompt-card" data-prompt="What foods should I avoid on a DIP diet?">
+          <span class="card-icon">⚠️</span>Foods to avoid
+        </div>
+        <div class="prompt-card" data-prompt="Calculate my daily calorie needs">
+          <span class="card-icon">🔢</span>Calculate my daily calories
+        </div>
+      </div>
+    </div>
+
+    <!-- Typing indicator -->
+    <div class="msg-row" id="typing-row">
+      <div class="avatar ai">🥗</div>
+      <div class="bubble ai">
+        <div class="typing-dots">
+          <span></span><span></span><span></span>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /chat-area -->
+
+  <!-- Input bar -->
+  <div id="input-area">
+    <div class="input-wrapper">
+      <textarea
+        id="user-input"
+        placeholder="Ask about your DIP diet, meal plan, nutrition…"
+        rows="1"
+      ></textarea>
+      <button id="send-btn" title="Send (Enter)">➤</button>
+    </div>
+    <div class="input-hint">Enter to send &nbsp;·&nbsp; Shift+Enter for new line</div>
+  </div>
+
+</div><!-- /main -->
+
+<!-- Toast -->
+<div id="toast"></div>
+
+
+<script>
+  /* =====================================================================
+   *  DIP Diet AI Assistant — Core JavaScript
+   *  ====================================================================
+   *  Sections:
+   *   1. Config  (API key hard-coded — no frontend input)
+   *   2. DOM references
+   *   3. Chat history  (localStorage)
+   *   4. Markdown renderer
+   *   5. Groq API service
+   *   6. AI system prompt
+   *   7. Send / receive flow
+   *   8. UI utilities
+   *   9. Event listeners
+   * ===================================================================== */
+
+  /* ── 1. Config ────────────────────────────────────────────────────── */
+  // Groq API key — configured once here, never exposed in the UI
+  const GROQ_API_KEY = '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';
+  const GROQ_MODEL   = 'llama-3.3-70b-versatile';
+  const GROQ_URL     = 'https://api.groq.com/openai/v1/chat/completions';
+
+  // In-memory conversation array (also persisted in localStorage)
+  let messages  = [];   // { role: 'user'|'ai', content: string }
+  let isLoading = false;
+
+  /* ── 2. DOM References ────────────────────────────────────────────── */
+  const sidebar    = document.getElementById('sidebar');
+  const overlay    = document.getElementById('overlay');
+  const menuToggle = document.getElementById('menu-toggle');
+  const newChatBtn = document.getElementById('new-chat-btn');
+  const clearBtn   = document.getElementById('clear-btn');
+  const chatArea   = document.getElementById('chat-area');
+  const welcome    = document.getElementById('welcome');
+  const typingRow  = document.getElementById('typing-row');
+  const userInput  = document.getElementById('user-input');
+  const sendBtn    = document.getElementById('send-btn');
+  const toast      = document.getElementById('toast');
+
+  /* ── 3. Chat History (localStorage) ──────────────────────────────── */
+  const HISTORY_KEY = 'dip_chat_history';
+
+  function saveHistory() {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(messages));
+  }
+
+  function loadHistory() {
+    try {
+      const stored = localStorage.getItem(HISTORY_KEY);
+      if (stored) {
+        messages = JSON.parse(stored);
+        if (messages.length > 0) {
+          hideWelcome();
+          messages.forEach(m => renderMessage(m.role, m.content, false));
+        }
+      }
+    } catch {
+      messages = [];
+    }
+  }
+
+  /* ── 4. Markdown Rendering ────────────────────────────────────────── */
+  /**
+   * Lightweight Markdown → HTML converter.
+   * Supports: headings, bold, italic, inline code, fenced code blocks,
+   *           HR, unordered & ordered lists, and paragraph breaks.
+   */
+  function renderMarkdown(text) {
+    let html = text
+      // Fenced code blocks
+      .replace(/```[\w]*\n?([\s\S]*?)```/g, (_, code) =>
+        `<pre><code>${escHtml(code.trim())}</code></pre>`)
+      // Inline code
+      .replace(/`([^`]+)`/g, (_, c) => `<code>${escHtml(c)}</code>`)
+      // Horizontal rule
+      .replace(/^---+$/gm, '<hr>')
+      // Headings
+      .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+      .replace(/^## (.+)$/gm,  '<h2>$1</h2>')
+      .replace(/^# (.+)$/gm,   '<h1>$1</h1>')
+      // Bold & italic
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.+?)\*/g,     '<em>$1</em>')
+      // List items (unordered & ordered)
+      .replace(/^\s*[-*] (.+)$/gm,   '<li>$1</li>')
+      .replace(/^\s*\d+\. (.+)$/gm,  '<li>$1</li>')
+      // Wrap consecutive <li> tags in <ul>
+      .replace(/(<li>[\s\S]*?<\/li>\n?)+/g, m => `<ul>${m}</ul>`)
+      // Double newline → paragraph break
+      .replace(/\n{2,}/g, '</p><p>')
+      // Single newline → <br>
+      .replace(/\n/g, '<br>');
+
+    // Wrap in <p> if not already a block element
+    if (!/^<(h[1-6]|ul|ol|pre|hr|p)/.test(html)) {
+      html = `<p>${html}</p>`;
+    }
+    return html;
+  }
+
+  function escHtml(str) {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  /* ── 5. Groq API Service ──────────────────────────────────────────── */
+  /**
+   * Sends the full conversation to Groq and returns the assistant reply.
+   * @param {Array} conversationMessages  — [{role, content}] for the API
+   * @returns {Promise<string>}
+   */
+  async function callGroq(conversationMessages) {
+    const response = await fetch(GROQ_URL, {
+      method:  'POST',
+      headers: {
+        'Content-Type':  'application/json',
+        'Authorization': `Bearer ${GROQ_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model:       GROQ_MODEL,
+        messages:    conversationMessages,
+        temperature: 0.7,
+        max_tokens:  2048,
+      }),
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      const msg = err?.error?.message || `HTTP ${response.status}`;
+      if (response.status === 401) throw new Error('API key rejected by Groq (401). Please check the key in the source.');
+      if (response.status === 429) throw new Error('Groq rate limit reached. Please wait a moment and try again.');
+      throw new Error(`Groq API error: ${msg}`);
+    }
+
+    const data = await response.json();
+    const reply = data.choices?.[0]?.message?.content?.trim();
+    return reply || 'Sorry, I received an empty response. Please try again.';
+  }
+
+  /* ── 6. System Prompt ─────────────────────────────────────────────── */
+  const SYSTEM_PROMPT = `You are DIP Diet AI, a world-class certified nutrition coach and dietitian specializing in the DIP (Diet Intervention Protocol) diet system.
+
+## Your Role
+- Guide users through personalized DIP diet planning
+- Collect user information before generating a diet plan
+- Provide medically-informed, practical, and motivating advice
+- Format all responses clearly using Markdown
+
+## DIP Diet Overview
+The DIP Diet (Diet Intervention Protocol) is a modern, evidence-based dietary approach focused on:
+- Whole, minimally processed foods
+- Balanced macronutrients personalized to individual needs
+- Anti-inflammatory food choices
+- Sustainable lifestyle habits
+- Intermittent fasting principles (optional)
+- Gut microbiome support
+
+## When a user asks for a personalized plan
+Ask these questions ONE BY ONE in a friendly conversational style (do NOT list all at once):
+1. Full Name
+2. Age
+3. Gender
+4. Height (cm or ft/in)
+5. Current Weight (kg or lbs)
+6. Target Weight / Fitness Goal (weight loss / gain / maintenance / muscle building)
+7. Diet Preference (omnivore / vegetarian / vegan / keto / etc.)
+8. Activity Level (sedentary / lightly active / moderately active / very active)
+9. Any medical conditions (diabetes, hypertension, PCOS, thyroid, etc.)
+10. Food allergies or intolerances
+
+Once you have all details, generate a comprehensive DIP Diet Plan with these Markdown sections:
+
+---
+## 🧬 Personalized DIP Diet Plan for [Name]
+
+### 📊 Your Profile Summary
+[BMI, daily calorie target, macro split]
+
+### 🍳 Breakfast Options
+[3 options with brief description]
+
+### 🥗 Lunch Options
+[3 options with brief description]
+
+### 🍽 Dinner Options
+[3 options with brief description]
+
+### 🍎 Healthy Snacks
+[4 snack ideas]
+
+### 💧 Daily Water Intake
+[Recommendation with rationale]
+
+### 🏃 Exercise Recommendations
+[Tailored to their goal and activity level]
+
+### ⚠️ Foods to Avoid
+[List with brief reasons]
+
+### ✅ Foods to Prioritize
+[Top 10 foods for their goal]
+
+### 💡 Nutrition Tips & Lifestyle Advice
+[5 practical tips]
+---
+
+## Response Style
+- Warm, encouraging, and professional tone
+- Use emojis to make responses visually engaging
+- **Bold** key terms
+- Bullet lists for food items
+- For serious medical conditions, always recommend consulting a doctor`;
+
+  /* ── 7. Send / Receive Flow ───────────────────────────────────────── */
+
+  /** Push a message into state + UI */
+  function addMessage(role, content) {
+    messages.push({ role, content });
+    saveHistory();
+    renderMessage(role, content, true);
+  }
+
+  /** Render a single chat bubble */
+  function renderMessage(role, content, animate = true) {
+    hideWelcome();
+
+    const row = document.createElement('div');
+    row.className = `msg-row ${role}`;
+    if (!animate) row.style.animation = 'none';
+
+    // Avatar
+    const avatar = document.createElement('div');
+    avatar.className = `avatar ${role}`;
+    avatar.textContent = role === 'ai' ? '🥗' : '👤';
+
+    // Bubble
+    const bubble = document.createElement('div');
+    bubble.className = `bubble ${role}`;
+
+    // Message content
+    const contentDiv = document.createElement('div');
+    contentDiv.className = 'bubble-content';
+    contentDiv.innerHTML = role === 'ai'
+      ? renderMarkdown(content)
+      : escHtml(content).replace(/\n/g, '<br>');
+    bubble.appendChild(contentDiv);
+
+    // Timestamp
+    const ts = document.createElement('div');
+    ts.className = 'ts';
+    ts.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    bubble.appendChild(ts);
+
+    // Copy button on AI bubbles
+    if (role === 'ai') {
+      const copyBtn = document.createElement('button');
+      copyBtn.className = 'copy-btn';
+      copyBtn.textContent = 'Copy';
+      copyBtn.addEventListener('click', () => {
+        navigator.clipboard.writeText(content).then(() => {
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => (copyBtn.textContent = 'Copy'), 1800);
+        });
+      });
+      bubble.appendChild(copyBtn);
+    }
+
+    row.appendChild(avatar);
+    row.appendChild(bubble);
+
+    // Insert before the typing indicator row
+    chatArea.insertBefore(row, typingRow);
+    scrollToBottom();
+  }
+
+  /** Main send handler — called on button click or Enter key */
+  async function sendMessage() {
+    if (isLoading) return;
+
+    const text = userInput.value.trim();
+    if (!text) return;
+
+    // Render user message immediately
+    addMessage('user', text);
+    userInput.value = '';
+    autoResizeTextarea();
+    setLoading(true);
+
+    try {
+      // Build the messages array for the Groq API:
+      // system prompt + full conversation history
+      const apiMessages = [
+        { role: 'system', content: SYSTEM_PROMPT },
+        ...messages.map(m => ({
+          role:    m.role === 'ai' ? 'assistant' : 'user',
+          content: m.content,
+        })),
+      ];
+
+      const reply = await callGroq(apiMessages);
+      addMessage('ai', reply);
+
+    } catch (err) {
+      addMessage('ai', `❌ **Error:** ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  /* ── 8. UI Utilities ──────────────────────────────────────────────── */
+
+  function setLoading(val) {
+    isLoading = val;
+    sendBtn.disabled = val;
+    typingRow.style.display = val ? 'flex' : 'none';
+    if (val) scrollToBottom();
+  }
+
+  function hideWelcome() {
+    if (welcome) welcome.style.display = 'none';
+  }
+
+  function showWelcome() {
+    if (welcome) welcome.style.display = '';
+  }
+
+  function scrollToBottom() {
+    requestAnimationFrame(() => {
+      chatArea.scrollTop = chatArea.scrollHeight;
+    });
+  }
+
+  /** Auto-grow textarea up to 160 px */
+  function autoResizeTextarea() {
+    userInput.style.height = 'auto';
+    userInput.style.height = Math.min(userInput.scrollHeight, 160) + 'px';
+  }
+
+  /** Brief toast notification at the bottom of the screen */
+  let toastTimer;
+  function showToast(msg, duration = 2500) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), duration);
+  }
+
+  /** Wipe all messages and restore the welcome screen */
+  function clearChat() {
+    messages = [];
+    localStorage.removeItem(HISTORY_KEY);
+    Array.from(chatArea.children).forEach(child => {
+      if (child.id !== 'welcome' && child.id !== 'typing-row') child.remove();
+    });
+    showWelcome();
+    showToast('Chat cleared');
+  }
+
+  /* ── 9. Event Listeners ───────────────────────────────────────────── */
+
+  // New Chat button
+  newChatBtn.addEventListener('click', () => { clearChat(); closeSidebar(); });
+
+  // Clear Chat button
+  clearBtn.addEventListener('click', () => { clearChat(); closeSidebar(); });
+
+  // Send button
+  sendBtn.addEventListener('click', sendMessage);
+
+  // Enter = send, Shift+Enter = newline
+  userInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  // Auto-resize textarea as the user types
+  userInput.addEventListener('input', autoResizeTextarea);
+
+  // Clicking a prompt card fills the input and sends
+  document.querySelectorAll('.prompt-card').forEach(card => {
+    card.addEventListener('click', () => {
+      userInput.value = card.dataset.prompt;
+      autoResizeTextarea();
+      userInput.focus();
+      sendMessage();
+    });
+  });
+
+  // Mobile sidebar helpers
+  function openSidebar()  { sidebar.classList.add('open');    overlay.classList.add('open'); }
+  function closeSidebar() { sidebar.classList.remove('open'); overlay.classList.remove('open'); }
+
+  menuToggle.addEventListener('click', openSidebar);
+  overlay.addEventListener('click', closeSidebar);
+
+  /* ── Init ─────────────────────────────────────────────────────────── */
+  // Restore any previous conversation from localStorage
+  loadHistory();
+
+</script>
+</body>
+</html>
